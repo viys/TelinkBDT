@@ -32,3 +32,10 @@ jobs:
 
       - name: Release build
         run: cargo build --locked --release
+
+      - name: Upload release package
+        uses: actions/upload-artifact@v4
+        with:
+          name: telinkbdt-${{ runner.os }}
+          path: target/release/telinkbdt${{ runner.os == 'Windows' && '.exe' || '' }}
+          if-no-files-found: error
