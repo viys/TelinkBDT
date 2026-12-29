@@ -9,11 +9,15 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::error::{msg, Result};
+use crate::printer::{self, PrinterBus};
 use crate::protocol::{self, Direction, EP_IN, EP_OUT, PIDS, USB_TIMEOUT_MS, VID};
 
 pub trait MemAccess {
     fn write_mem(&mut self, chip_type: u8, addr: u32, data: &[u8]) -> Result<()>;
     fn read_mem(&mut self, chip_type: u8, addr: u32, len: usize) -> Result<Vec<u8>>;
+    fn activate(&mut self, _chip_type: u8) -> Result<()> {
+        Ok(())
+    }
     fn log(&self) -> &[String] {
         &[]
     }
@@ -73,33 +77,115 @@ pub struct DeviceId {
     pub bus: u8,
     pub address: u8,
     pub product: String,
+    /// Green LED / Windows `usbprint`. Blue LED stays on the WinUSB path.
+    pub printer: bool,
+    pub printer_path: Option<String>,
 }
 
 impl std::fmt::Display for DeviceId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mode = if self.printer { "打印机" } else { "WinUSB" };
         write!(
             f,
-            "vid_{:04x}&pid_{:04x}&bus_{:03}&addr_{:03}  {}",
-            self.vendor_id, self.product_id, self.bus, self.address, self.product
+            "vid_{:04x}&pid_{:04x}&bus_{:03}&addr_{:03}  {}  {}",
+            self.vendor_id, self.product_id, self.bus, self.address, mode, self.product
         )
     }
 }
 
 pub fn list_evks() -> Result<Vec<DeviceId>> {
     let devices = nusb::list_devices().map_err(|err| msg(format!("列举 USB 失败: {err}")))?;
+    let printer_paths = printer::printer_paths()?;
     let mut found = Vec::new();
     for info in devices {
         if info.vendor_id() == VID && PIDS.contains(&info.product_id()) {
+            let printer_path = printer_paths
+                .iter()
+                .find(|path| printer::path_matches(path, info.vendor_id(), info.product_id()));
             found.push(DeviceId {
                 vendor_id: info.vendor_id(),
                 product_id: info.product_id(),
                 bus: info.bus_number(),
                 address: info.device_address(),
                 product: info.product_string().unwrap_or("Telink EVK").to_string(),
+                printer: printer_path.is_some(),
+                printer_path: printer_path.cloned(),
             });
         }
     }
     Ok(found)
+}
+
+pub enum Bus {
+    Usb(UsbBus),
+    Printer(PrinterBus),
+}
+
+impl Bus {
+    pub fn open(index: Option<usize>, verbose: bool) -> Result<Self> {
+        let devices = list_evks()?;
+        if devices.is_empty() {
+            return Err(msg(
+                "没有找到 Telink EVK（VID 248A，PID 8266/5320/826A/3228）。\
+                 绿色灯走 Windows 打印机驱动，蓝色灯走 WinUSB。",
+            ));
+        }
+        if devices.len() > 1 && index.is_none() {
+            let lines: Vec<_> = devices
+                .iter()
+                .enumerate()
+                .map(|(i, id)| format!("  [{i}] {id}"))
+                .collect();
+            return Err(msg(format!(
+                "插着 {} 个 EVK，请加 --index N 选择其中一个:\n{}",
+                devices.len(),
+                lines.join("\n")
+            )));
+        }
+        let pick = index.unwrap_or(0);
+        let info = devices
+            .get(pick)
+            .ok_or_else(|| msg(format!("--index {pick} 超出已连接的 EVK 数量")))?;
+        if info.printer {
+            let path = info
+                .printer_path
+                .as_deref()
+                .ok_or_else(|| msg("打印机模式 EVK 没有设备路径"))?;
+            Ok(Self::Printer(PrinterBus::open_path(path, verbose)?))
+        } else {
+            Ok(Self::Usb(UsbBus::open(Some(pick), verbose)?))
+        }
+    }
+}
+
+impl MemAccess for Bus {
+    fn write_mem(&mut self, chip_type: u8, addr: u32, data: &[u8]) -> Result<()> {
+        match self {
+            Self::Usb(bus) => bus.write_mem(chip_type, addr, data),
+            Self::Printer(bus) => bus.write_mem(chip_type, addr, data),
+        }
+    }
+
+    fn read_mem(&mut self, chip_type: u8, addr: u32, len: usize) -> Result<Vec<u8>> {
+        match self {
+            Self::Usb(bus) => bus.read_mem(chip_type, addr, len),
+            Self::Printer(bus) => bus.read_mem(chip_type, addr, len),
+        }
+    }
+
+    fn activate(&mut self, chip_type: u8) -> Result<()> {
+        match self {
+            Self::Usb(bus) => bus.activate(chip_type),
+            Self::Printer(bus) => bus.activate(chip_type),
+        }
+    }
+
+    fn log(&self) -> &[String] {
+        match self {
+            Self::Usb(bus) => bus.log(),
+            Self::Printer(bus) => bus.log(),
+        }
+    }
 }
 
 pub struct UsbBus {
@@ -119,9 +205,8 @@ impl UsbBus {
             .collect();
         if devices.is_empty() {
             return Err(msg(
-                "没有找到 Telink EVK（VID 248A，PID 8266/5320/826A/3228）。\
-                 烧录器要切到蓝色灯的 WinUSB/libusb 模式，并用 Zadig 安装 WinUSB。\
-                 绿色灯走的是 Windows 打印机驱动，这条通道打不开。",
+                "没有找到 WinUSB 模式的 Telink EVK（VID 248A，PID 8266/5320/826A/3228）。\
+                 蓝色灯需要 WinUSB。绿色灯走打印机驱动，由另一条通道打开。",
             ));
         }
         if devices.len() > 1 && index.is_none() {

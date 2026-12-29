@@ -7,7 +7,7 @@ use crate::config::{self, Config};
 use crate::error::{msg, Result};
 use crate::protocol::{self, hex_dump};
 use crate::session::{self, Event, Session};
-use crate::transport::{self, MemAccess, MockBus, UsbBus};
+use crate::transport::{self, Bus, MemAccess, MockBus};
 
 #[derive(Clone, Debug, Default)]
 pub struct Globals {
@@ -359,7 +359,7 @@ fn parse_byte(text: &str) -> Option<u8> {
 
 pub fn usage() -> &'static str {
     "\
-telinkbdt — Telink 命令行烧录器（BDT 5.9.6 的 libusb 协议）
+telinkbdt — Telink 命令行烧录器（BDT 5.9.6）
 
   telinkbdt                         全屏界面，Esc 藏到命令行，q 退出
   telinkbdt --plain                 普通逐行模式
@@ -375,7 +375,7 @@ telinkbdt — Telink 命令行烧录器（BDT 5.9.6 的 libusb 协议）
   rf, read                按地址做 SWS 读取（不是已确认的 flash 窗口读）
   wc, rc                  写 / 读内核地址
   ef, erase               按 4KB 扇区擦除
-  ac                      暂停（如果知道寄存器）并读芯片 id
+  ac                      绿色灯发 EVK 激活命令，然后读芯片 id
   sws [b0 10 b0 10]       做链路测试。速度口令只打印，不会猜寄存器
   rst -f | rst -c         复位 flash 控制器，或按配置从 SRAM 启动
   fi, pc                  读芯片 id，读 PC
@@ -385,7 +385,7 @@ telinkbdt — Telink 命令行烧录器（BDT 5.9.6 的 libusb 协议）
   --chip NAME  --index N  --bdt-home PATH  --mailbox ADDR
   --verbose    --dry-run  --force  --plain
 
-烧录器要亮蓝色灯（WinUSB / libusb）。绿色灯是打印机驱动，这里打不开。
+绿色灯走 Windows 打印机驱动，蓝色灯走 WinUSB。两种都能打开。
 ulf / lf / wa / ra / fwf / sboot / nvm 的操作码没有从 TC.exe 里确认，不会发送。
 "
 }
@@ -444,7 +444,7 @@ where
             let list = transport::list_evks()?;
             if list.is_empty() {
                 return Err(msg(
-                    "没有找到 Telink EVK（VID 248A）。确认蓝色灯，并用 Zadig 安装 WinUSB。",
+                    "没有找到 Telink EVK（VID 248A）。绿色灯是打印机驱动，蓝色灯是 WinUSB。",
                 ));
             }
             Ok(list
@@ -492,7 +492,7 @@ where
         lines.push("dry-run 结束，没有打开 USB，也没有写芯片。".into());
         return Ok(lines);
     }
-    let bus = UsbBus::open(ctx.globals.index, ctx.globals.verbose)?;
+    let bus = Bus::open(ctx.globals.index, ctx.globals.verbose)?;
     let mut session = Session::new(bus);
     session.verbose = ctx.globals.verbose;
     let mut lines = Vec::new();
@@ -570,6 +570,9 @@ where
                     lines.push(format!("链路测试。官方 SWS 口令是 {}。", chip.sws));
                 }
             }
+            if matches!(cmd, Cmd::Activate) {
+                session.bus.activate(chip.type_id)?;
+            }
             if let Some(stall) = chip.stall {
                 if matches!(cmd, Cmd::Activate) {
                     session.apply(chip, stall)?;
@@ -577,6 +580,9 @@ where
                 }
             }
             let id = session.check_link(chip, ctx.globals.force)?;
+            if matches!(cmd, Cmd::Activate) {
+                lines.push("激活完成。".into());
+            }
             lines.push(format!("芯片 id 0x{id:04x} @ 0x{:08x}", chip.pid_addr));
         }
         Cmd::Reset { flash, core } => {
@@ -633,6 +639,7 @@ fn prepare_dut<T: MemAccess>(
     session: &mut Session<T>,
     lines: &mut Vec<String>,
 ) -> Result<()> {
+    session.bus.activate(chip.type_id)?;
     let home = match ctx.home() {
         Ok(home) => home,
         Err(err) => {
