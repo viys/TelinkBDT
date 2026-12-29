@@ -5,6 +5,7 @@ edition = "2021"
 description = "Terminal Telink burner. Speaks the BDT 5.9.6 libusb protocol."
 license = "MIT"
 readme = "README.md"
+repository = "https://github.com/viys/TelinkBDT"
 default-run = "telinkbdt"
 
 [[bin]]
