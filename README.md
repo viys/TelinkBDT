@@ -1,6 +1,6 @@
 # TelinkBDT
 
-终端里的 Telink 烧录器。默认是全屏界面，也可以按官方 BDT 的写法直接下命令。协议对齐 Burning and Debugging Tool 5.9.6 里 `TGui/cmd_tool/TC.exe` 的 libusb 通道：VID `248A`，bulk 端点 `0x05` / `0x84`，16 字节帧头，以及 DUT mailbox 上的 `0x40` / `0x4d` / `0x41` / `0x50`。
+终端里的 Telink 烧录器。默认是全屏界面，也可以按官方 BDT 的写法直接下命令。蓝色灯走 Burning and Debugging Tool 5.9.6 里 `TGui/cmd_tool/TC.exe` 的 libusb 通道：VID `248A`，bulk 端点 `0x05` / `0x84`，16 字节帧头。绿色灯走 Windows 自带的 `usbprint` 驱动，按官方 `tl_usb4.5.dll` 的打印机命令读写 EVK，再经 Swire 访问目标芯片。两种模式最后都走 DUT mailbox 上的 `0x40` / `0x4d` / `0x41` / `0x50`。
 
 DUT 固件留在你本机的 BDT 目录里，运行时去读，不会打进这个仓库。
 
@@ -30,9 +30,9 @@ cargo install --git https://github.com/viys/TelinkBDT
 
 ## 烧录器
 
-蓝色灯，驱动是 WinUSB（Zadig 里选 WinUSB）。这是 libusb 通道。
+绿色灯是 Windows 打印机驱动，不用另装 WinUSB。蓝色灯是 WinUSB，这是 libusb 通道。程序会按当前驱动自己选。
 
-绿色灯走 Windows 打印机驱动，这个程序打不开。那种模式请继续用 BDT 自己的 `Cmd_download_tool.exe`。
+`devices` 会标出打印机或 WinUSB。
 
 ## 用法
 
@@ -106,7 +106,7 @@ devices                  列出 EVK
 
 `sws` 会读产品 id 并对照芯片表。官方的 SWS 速度口令会打印出来，但速度寄存器的写包没有确认，所以不会发送。
 
-深度睡眠唤醒用的重新上电时序也没有还原。`ac` 只会在知道寄存器的型号上写暂停字节，然后读 id。
+绿色灯下的 `ac` 走官方 EVK mailbox 命令 `0x0106`，用来把睡眠中的芯片拉起来，然后再读 id。`wf`、`ef` 在加载 DUT 之前也会先发这条激活命令。蓝色灯这条 libusb 通道还没有接上同一条 mailbox 命令。
 
 ## 构建
 
@@ -115,7 +115,7 @@ cargo test
 cargo build --release
 ```
 
-目标目录里的 `telinkbdt.exe` 就是命令。第一次在这台机器上跑之前，用 Zadig 把蓝色灯的 EVK 装成 WinUSB。
+目标目录里的 `telinkbdt.exe` 就是命令。绿色灯可以直接用。只有蓝色灯这条 WinUSB 通道才需要 Zadig。
 
 ## License
 

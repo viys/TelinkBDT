@@ -117,7 +117,8 @@ impl<T: MemAccess> Session<T> {
         if expect != 0 && got != expect && got != expect.swap_bytes() {
             let text = format!(
                 "芯片 id 是 0x{got:04x}，BDT 里 {name} 的 id 是 0x{expect:04x}。\
-                 SWS 口令是 {sws}。接线、芯片型号或 --chip 可能不对。",
+                 SWS 口令是 {sws}。接线、芯片型号或 --chip 可能不对。\
+                 芯片若在睡眠，先运行 ac。",
                 name = chip.name,
                 sws = chip.sws
             );
