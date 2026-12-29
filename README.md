@@ -6,18 +6,26 @@ DUT 固件留在你本机的 BDT 目录里，运行时去读，不会打进这�
 
 ## 安装
 
-预编译包覆盖 Windows、macOS 和 Linux，安装时不需要 Rust。
+预编译包覆盖 Windows、macOS 和 Linux，安装时不需要 Rust。仓库是私有的，先登录 GitHub CLI，再下载发布包。
 
 Windows PowerShell：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -c "irm https://github.com/viys/TelinkBDT/releases/latest/download/telinkbdt-installer.ps1 | iex"
+$dir = Join-Path $env:TEMP "telinkbdt"
+New-Item -ItemType Directory -Force -Path $dir, "$env:USERPROFILE\.cargo\bin" | Out-Null
+gh release download --repo viys/TelinkBDT --pattern "telinkbdt-x86_64-pc-windows-msvc.zip" --dir $dir --clobber
+Expand-Archive -Path (Join-Path $dir "telinkbdt-x86_64-pc-windows-msvc.zip") -DestinationPath $dir -Force
+Copy-Item (Join-Path $dir "telinkbdt.exe") "$env:USERPROFILE\.cargo\bin\telinkbdt.exe" -Force
 ```
 
-macOS 或 Linux：
+macOS 或 Linux。把压缩包名字换成当前机器的目标：`telinkbdt-aarch64-apple-darwin.tar.xz`、`telinkbdt-x86_64-apple-darwin.tar.xz`、`telinkbdt-aarch64-unknown-linux-gnu.tar.xz`、`telinkbdt-x86_64-unknown-linux-gnu.tar.xz`。
 
 ```bash
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/viys/TelinkBDT/releases/latest/download/telinkbdt-installer.sh | sh
+dir=$(mktemp -d)
+gh release download --repo viys/TelinkBDT --pattern 'telinkbdt-x86_64-unknown-linux-gnu.tar.xz' --dir "$dir" --clobber
+tar -xJf "$dir/telinkbdt-x86_64-unknown-linux-gnu.tar.xz" -C "$dir"
+mkdir -p "$HOME/.cargo/bin"
+cp "$dir/telinkbdt-x86_64-unknown-linux-gnu/telinkbdt" "$HOME/.cargo/bin/telinkbdt"
 ```
 
 从源码安装：
@@ -26,7 +34,7 @@ curl --proto '=https' --tlsv1.2 -LsSf https://github.com/viys/TelinkBDT/releases
 cargo install --git https://github.com/viys/TelinkBDT
 ```
 
-安装脚本把 `telinkbdt` 放到 Cargo 的 bin 目录，也就是 Windows 上的 `%USERPROFILE%\.cargo\bin`。
+二进制放到 Cargo 的 bin 目录，也就是 Windows 上的 `%USERPROFILE%\.cargo\bin`。
 
 ## 烧录器
 
