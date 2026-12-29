@@ -116,3 +116,7 @@ cargo build --release
 ```
 
 目标目录里的 `telinkbdt.exe` 就是命令。第一次在这台机器上跑之前，用 Zadig 把蓝色灯的 EVK 装成 WinUSB。
+
+## License
+
+MIT — 见 [LICENSE](LICENSE)。
