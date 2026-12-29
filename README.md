@@ -4,6 +4,30 @@
 
 DUT 固件留在你本机的 BDT 目录里，运行时去读，不会打进这个仓库。
 
+## 安装
+
+预编译包覆盖 Windows、macOS 和 Linux，安装时不需要 Rust。
+
+Windows PowerShell：
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/viys/TelinkBDT/releases/latest/download/telinkbdt-installer.ps1 | iex"
+```
+
+macOS 或 Linux：
+
+```bash
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/viys/TelinkBDT/releases/latest/download/telinkbdt-installer.sh | sh
+```
+
+从源码安装：
+
+```bash
+cargo install --git https://github.com/viys/TelinkBDT
+```
+
+安装脚本把 `telinkbdt` 放到 Cargo 的 bin 目录，也就是 Windows 上的 `%USERPROFILE%\.cargo\bin`。
+
 ## 烧录器
 
 蓝色灯，驱动是 WinUSB（Zadig 里选 WinUSB）。这是 libusb 通道。
